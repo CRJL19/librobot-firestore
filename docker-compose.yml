@@ -1,0 +1,27 @@
+# Entorno local completo sin instalar Java: el emulador de Firestore y la app.
+#   ANTHROPIC_API_KEY=... docker compose up --build
+services:
+  firestore:
+    build:
+      context: .
+      dockerfile: docker/emulator.Dockerfile
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    # Carga los datos de ejemplo y arranca.
+    command: ["sh", "-c", "node src/seed.js && node src/server.js"]
+    environment:
+      FIRESTORE_EMULATOR_HOST: firestore:8080
+      GCLOUD_PROJECT: demo-librobot
+      # Se toma de tu terminal o de un archivo .env, que Git ignora.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    ports:
+      - "3000:3000"
+    depends_on:
+      firestore:
+        condition: service_healthy

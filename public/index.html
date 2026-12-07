@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LibroBot · Chatbot sobre Firestore</title>
+  <meta name="description" content="Consulta y modifica una base de datos Firestore en lenguaje natural.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232457d6'/%3E%3Cpath d='M9 9h6a3 3 0 0 1 3 3v11a2 2 0 0 0-2-2H9zM23 9h-3a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h3z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <h1>LibroBot</h1>
+        <p>Pregunta y modifica la base de datos de una librería en lenguaje natural</p>
+      </div>
+    </div>
+    <button type="button" id="new-chat" class="ghost">Nueva conversación</button>
+  </header>
+
+  <main class="layout">
+    <section class="chat" aria-label="Conversación">
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="welcome" id="welcome">
+          <h2>¿Qué quieres saber o cambiar?</h2>
+          <p>LibroBot traduce tu pregunta a consultas sobre <strong>Firestore</strong>. Los cambios nunca se aplican solos: te pedirá confirmarlos.</p>
+          <div class="suggestions" id="suggestions">
+            <button type="button">¿Qué libros tienen menos de 5 ejemplares?</button>
+            <button type="button">¿Cuánto vendimos en los últimos 30 días, sin contar cancelados?</button>
+            <button type="button">¿Cuál es el libro más vendido?</button>
+            <button type="button">Sube el precio de Rayuela a S/ 59.90</button>
+            <button type="button">Registra un pedido de 2 Ficciones para Lucía Mamani</button>
+          </div>
+        </div>
+      </div>
+
+      <form id="composer" class="composer">
+        <label for="input" class="sr">Mensaje</label>
+        <textarea id="input" rows="1" maxlength="1000" placeholder="Pregunta sobre libros, clientes o pedidos" required></textarea>
+        <button type="submit" id="send">Enviar</button>
+      </form>
+      <p class="status" id="status"></p>
+    </section>
+
+    <aside class="data" aria-label="Base de datos en vivo">
+      <div class="data-head">
+        <h2>Base de datos en vivo</h2>
+        <span class="badge">Firestore</span>
+      </div>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-collection="libros" aria-selected="true">Libros</button>
+        <button type="button" role="tab" data-collection="clientes" aria-selected="false">Clientes</button>
+        <button type="button" role="tab" data-collection="pedidos" aria-selected="false">Pedidos</button>
+      </div>
+      <div class="table-wrap" id="table" role="tabpanel"></div>
+    </aside>
+  </main>
+
+  <footer class="foot">
+    <span id="model"></span>
+    <a href="https://github.com/CRJL19/librobot-firestore">Código en GitHub</a>
+  </footer>
+</body>
+</html>

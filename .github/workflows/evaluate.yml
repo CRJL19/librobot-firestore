@@ -1,0 +1,51 @@
+# Evaluación con el modelo real contra el emulador (nunca contra producción).
+# Es manual porque cada ejecución gasta crédito de la API de Anthropic.
+#
+# Secret requerido: ANTHROPIC_API_KEY
+name: Evaluación del chatbot
+
+on:
+  workflow_dispatch:
+    inputs:
+      effort:
+        description: Esfuerzo de razonamiento del modelo
+        type: choice
+        options: [low, medium, high]
+        default: low
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    name: Preguntas en lenguaje natural
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      CLAUDE_EFFORT: ${{ inputs.effort }}
+    steps:
+      - name: Comprobar el secret
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::Falta el secret ANTHROPIC_API_KEY."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Evaluar
+        run: npm run eval

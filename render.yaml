@@ -1,0 +1,25 @@
+# Infraestructura como código de Render (Blueprint).
+services:
+  - type: web
+    name: librobot-firestore
+    runtime: docker
+    plan: free
+    branch: main
+    # El despliegue lo dispara GitHub Actions, y solo si pasan las pruebas.
+    autoDeploy: false
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLAUDE_MODEL
+        value: claude-opus-5-5
+      - key: CLAUDE_EFFORT
+        value: low
+      # Tope de mensajes al día: cada uno cuesta dinero en la API de Anthropic.
+      - key: DAILY_MESSAGE_LIMIT
+        value: "150"
+      # sync: false -> Render las pide al crear el servicio y nunca viven en el repositorio.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false

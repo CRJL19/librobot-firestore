@@ -1,0 +1,45 @@
+# La demo es pública y cualquiera puede confirmar cambios: cada noche se
+# restauran los datos de ejemplo en producción.
+#
+# Secret requerido: FIREBASE_SERVICE_ACCOUNT
+name: Restaurar datos de la demo
+
+on:
+  schedule:
+    - cron: '0 8 * * *' # 03:00 en Perú
+  workflow_dispatch:
+
+concurrency:
+  group: reset-demo
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  reset:
+    name: Cargar datos de ejemplo
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - name: Comprobar el secret
+        run: |
+          if [ -z "$FIREBASE_SERVICE_ACCOUNT" ]; then
+            echo "::error::Falta el secret FIREBASE_SERVICE_ACCOUNT."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci --omit=dev
+
+      - name: Restaurar
+        run: node src/seed.js | tee -a "$GITHUB_STEP_SUMMARY"

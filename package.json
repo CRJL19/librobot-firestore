@@ -1,0 +1,30 @@
+{
+  "name": "librobot-firestore",
+  "version": "1.0.0",
+  "description": "Chatbot que consulta y modifica una base de datos Firestore en lenguaje natural, con Claude.",
+  "private": true,
+  "license": "MIT",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "firebase emulators:exec --only firestore --project demo-librobot \"node src/seed.js && node --watch src/server.js\"",
+    "seed": "node src/seed.js",
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/chat.js && node --check src/tools.js && node --check src/store.js && node --check src/catalog.js && node --check src/firestore.js && node --check src/seed.js && node --check public/app.js",
+    "test": "firebase emulators:exec --only firestore --project demo-librobot \"node --test --test-concurrency=1 test/store.test.js test/chat.test.js\"",
+    "eval": "firebase emulators:exec --only firestore --project demo-librobot \"node scripts/eval.js\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "express": "^4.22.3",
+    "express-rate-limit": "^7.5.1",
+    "firebase-admin": "^13.10.0",
+    "helmet": "^8.3.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "firebase-tools": "^14.27.0"
+  }
+}

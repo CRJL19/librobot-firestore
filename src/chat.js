@@ -66,7 +66,14 @@ function toApiError(error) {
  * Errores pasajeros del lado de Google: el plan gratuito responde 503 cuando
  * el modelo está saturado. Ante ellos se prueba el siguiente modelo gratuito.
  */
-const isTransient = (error) => error instanceof GeminiApiError && [500, 502, 503, 504].includes(error.status);
+function isTransient(error, signal) {
+  if (error instanceof GeminiApiError) return [500, 502, 503, 504].includes(error.status);
+  // Una petición que agotó su tiempo también cuenta, salvo que la cancelara la persona.
+  return !signal?.aborted && /timeout|timed out|aborted/i.test(`${error?.name} ${error?.message}`);
+}
+
+// Un modelo saturado se salta durante este tiempo en todas las conversaciones.
+const COOLDOWN_MS = 5 * 60 * 1000;
 
 /** La respuesta de una herramienta tiene que ser un objeto JSON. */
 function functionResponse(call, result) {
@@ -88,6 +95,14 @@ function createChatEngine({
 }) {
   const conversations = new Map();
   const models = [...new Set([model, ...fallbackModels])];
+  const busyUntil = models.map(() => 0);
+
+  /** Primer modelo, desde `from`, que no está en pausa por saturación. */
+  function available(from) {
+    const now = clock();
+    for (let i = from; i < models.length; i += 1) if (busyUntil[i] <= now) return i;
+    return models.length - 1;
+  }
 
   function sweep() {
     const now = clock();
@@ -123,15 +138,18 @@ function createChatEngine({
 
   /**
    * Llama al modelo de la conversación. Si Google responde que está saturado,
-   * pasa al siguiente modelo gratuito y la conversación se queda con él.
+   * pasa al siguiente modelo gratuito: la conversación se queda con él y las
+   * demás se saltan el modelo saturado durante unos minutos.
    */
   async function callModel(conversation, signal) {
+    conversation.model = available(conversation.model);
     for (;;) {
       try {
         return await requestModel(models[conversation.model], conversation.contents, signal);
       } catch (error) {
-        if (!isTransient(error) || conversation.model >= models.length - 1) throw error;
-        console.warn(`[gemini] ${models[conversation.model]} respondió ${error.status}; se usa ${models[conversation.model + 1]}`);
+        if (!isTransient(error, signal) || conversation.model >= models.length - 1) throw error;
+        busyUntil[conversation.model] = clock() + COOLDOWN_MS;
+        console.warn(`[gemini] ${models[conversation.model]} no responde (${error.status ?? error.message}); se usa ${models[conversation.model + 1]}`);
         conversation.model += 1;
       }
     }

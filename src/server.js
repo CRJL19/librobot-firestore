@@ -18,7 +18,12 @@ const fallbackModels = (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.6-flash,
   .filter(Boolean);
 const dailyLimit = Number(process.env.DAILY_MESSAGE_LIMIT) || 100;
 
-const client = new GoogleGenAI({ apiKey: apiKey || 'sin-configurar' });
+// Un solo reintento y 30 s por petición: si el modelo está saturado conviene
+// pasar pronto al siguiente en vez de esperar los reintentos por defecto.
+const client = new GoogleGenAI({
+  apiKey: apiKey || 'sin-configurar',
+  httpOptions: { timeout: 30_000, retryOptions: { attempts: 2 } },
+});
 const engine = createChatEngine({ db, client, model, fallbackModels });
 const app = createApp({ db, engine, aiReady, model, dailyLimit });
 

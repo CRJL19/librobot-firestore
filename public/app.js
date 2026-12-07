@@ -288,6 +288,8 @@ async function send(text) {
       } else if (event === 'operation') {
         touchedData = true;
         addOperation(bot, data);
+      } else if (event === 'done') {
+        if (data.model) lastModel = data.model;
       } else if (event === 'error') {
         throw new Error(data.error);
       }
@@ -365,11 +367,14 @@ function selectTab(collection) {
   document.querySelectorAll('[role="tab"]').forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.collection === collection)));
 }
 
+// Modelo que respondió el último mensaje: puede ser uno de respaldo si el principal está saturado.
+let lastModel = null;
+
 async function refreshStatus() {
   try {
     const state = await (await fetch('/api/estado')).json();
     $('#model').textContent = state.iaConfigurada
-      ? `Modelo: ${state.modelo} · ${state.mensajesHoy.usados}/${state.mensajesHoy.limite} mensajes hoy`
+      ? `Modelo: ${lastModel ?? state.modelo} · ${state.mensajesHoy.usados}/${state.mensajesHoy.limite} mensajes hoy`
       : 'IA no configurada en este servidor';
   } catch {
     /* el pie es informativo */

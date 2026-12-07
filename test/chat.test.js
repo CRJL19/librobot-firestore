@@ -193,6 +193,20 @@ test('si el modelo está saturado (503) se pasa al siguiente modelo gratuito y s
   assert.deepEqual(client.calls.map((c) => c.model), ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.6-flash']);
   assert.equal(events.at(-1).data.model, 'gemini-3.6-flash');
 
+  // Una conversación nueva ya no pierde tiempo con el modelo saturado...
+  const fresh = engine.create();
+  await engine.send(fresh, 'Hola', emit);
+  assert.equal(client.calls.at(-1).model, 'gemini-3.6-flash');
+  assert.equal(client.calls.length, 4);
+
+  // ...hasta que pasa la pausa de 5 minutos y se vuelve a probar el principal.
+  let now = 0;
+  const later = createChatEngine({ db, client, fallbackModels: ['gemini-3.6-flash'], clock: () => now });
+  await later.send(later.create(), 'Hola', emit);
+  now = 6 * 60 * 1000;
+  await later.send(later.create(), 'Hola', emit);
+  assert.deepEqual(client.calls.slice(4).map((c) => c.model), ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-3.6-flash']);
+
   // Si todos están saturados, el error llega al navegador y el turno se descarta.
   const busy = fakeClient(() => {
     throw new GeminiApiError({ message: 'UNAVAILABLE', status: 503 });

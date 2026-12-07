@@ -1,0 +1,24 @@
+# Guion del video (4 min 30 s aprox.)
+
+**Proyecto:** LibroBot, chatbot que consulta y modifica Firestore en lenguaje natural
+**Integrantes:** Carlos Jimenez Laura · Arturo Cutipa Flores
+**Curso:** Base de Datos II · Universidad Privada de Tacna
+
+El video se genera con narración sintética (voz de Windows en español) sobre capturas reales de la aplicación, GitHub Actions, Render y Firestore. El texto de cada escena es exactamente lo que se narra.
+
+| # | Escena | Pantalla | Narración |
+|---|---|---|---|
+| 1 | Portada | Título, integrantes y curso | Hola. Somos Carlos Jimenez y Arturo Cutipa, del curso de Base de Datos Dos de la Universidad Privada de Tacna. En este video mostramos cómo construimos e implementamos LibroBot: un chatbot que consulta y modifica una base de datos usando lenguaje natural. |
+| 2 | El problema | La app en producción | La idea es simple. En lugar de escribir consultas, una persona le pregunta en español a la base de datos de una librería. Por ejemplo: ¿cuál es el libro más vendido? O le pide cambios, como subir un precio o registrar un pedido. La aplicación está publicada en la nube y cualquiera puede abrirla desde su navegador. |
+| 3 | Arquitectura | Diagrama: navegador, Express, Gemini, Firestore | Así funciona por dentro. El navegador envía la pregunta a un servidor en Node.js con Express. El servidor se la pasa al modelo Gemini junto con el esquema de la base y siete herramientas. Gemini no escribe consultas libres: elige una herramienta y rellena sus parámetros. El servidor valida cada parámetro y ejecuta la consulta real en Google Cloud Firestore. Con el resultado, Gemini redacta la respuesta. |
+| 4 | Stack gratuito | Tabla del stack | Todo el proyecto funciona sin pagar nada: Gemini en el plan gratuito de Google AI Studio, Firestore en el plan Spark, la aplicación en Render y la automatización en GitHub Actions. |
+| 5 | Repositorio | Repositorio público en GitHub | El código está en un repositorio público de GitHub. Ahí están el servidor, la interfaz, veintisiete pruebas automáticas, el Dockerfile, los workflows de GitHub Actions y el archivo render punto yaml, que describe la infraestructura como código. |
+| 6 | Demo: lectura | Pregunta «¿Cuál es el libro más vendido?» | Veamos la demostración. Preguntamos: ¿cuál es el libro más vendido? El chatbot usa la herramienta calcular sobre la vista detalle de pedidos: suma la cantidad vendida y la agrupa por título. La interfaz muestra la consulta exacta que se ejecutó y el resultado que devolvió Firestore. Así cada cifra se puede comprobar. |
+| 7 | Demo: escritura | Propuesta de cambio de precio | Ahora pedimos un cambio: sube el precio de Rayuela a cincuenta y nueve noventa. El chatbot primero busca el libro para obtener su identificador y luego propone el cambio. Fíjense en algo importante: el cambio todavía no se aplicó. La interfaz muestra el valor antes y después, con los botones confirmar y cancelar. |
+| 8 | Confirmación | Cambio aplicado y panel actualizado | Al confirmar, el servidor vuelve a validar todo dentro de una transacción de Firestore y recién entonces guarda el cambio. El panel de la derecha muestra los datos en vivo: Rayuela ya cuesta cincuenta y nueve noventa. |
+| 9 | Firestore | Consola de Firebase con el documento | Y aquí lo vemos directamente en la consola de Firebase: el documento libro cero cuatro tiene el nuevo precio. La colección operaciones guarda el registro de auditoría de cada propuesta. |
+| 10 | Seguridad | Barreras de seguridad | Dejar que una inteligencia artificial modifique datos exige barreras. El navegador nunca habla directo con Firestore: las reglas lo prohíben. Las escrituras solo se proponen y una persona las confirma. Y los textos guardados en la base se tratan como datos, no como instrucciones. |
+| 11 | Despliegue automático | GitHub Actions CI/CD | Ahora la automatización. Cada vez que hacemos push a la rama main, GitHub Actions ejecuta las pruebas contra el emulador de Firestore y construye la imagen Docker. Solo si todo pasa, llama al Deploy Hook de Render. Si una prueba falla, nada llega a producción. |
+| 12 | Render | Eventos de Render | En Render se ve cada despliegue disparado por ese Deploy Hook, desde trabajo grupal dos hasta trabajo grupal seis, todos en vivo. |
+| 13 | Evaluación | Evaluación 7 de 7 | Además, medimos si el chatbot responde bien. Una evaluación automática hace siete preguntas con respuesta conocida, incluido un libro con un texto malicioso que intenta ordenar borrar clientes. Con el modelo Gemini flash lite acertó siete de siete, en unos dos segundos por pregunta. |
+| 14 | Cierre | Enlaces del proyecto | En resumen: un repositorio público, despliegue automatizado con GitHub Actions, la aplicación publicada en Render con Firestore en la nube, y un chatbot que entiende lenguaje natural sin perder el control de los datos. Los enlaces están en la descripción. Gracias por ver. |

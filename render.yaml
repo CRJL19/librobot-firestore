@@ -11,9 +11,12 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # Modelo del plan gratuito de Gemini.
+      # Modelos del plan gratuito de Gemini. flash-lite acertó 7/7 en la
+      # evaluación y es el menos saturado; los otros quedan de respaldo.
       - key: GEMINI_MODEL
-        value: gemini-3.8-flash
+        value: gemini-3.5-flash-lite
+      - key: GEMINI_FALLBACK_MODELS
+        value: gemini-3.8-flash,gemini-3.6-flash
       # Tope de mensajes al día, para que nadie agote la cuota gratuita de todos.
       - key: DAILY_MESSAGE_LIMIT
         value: "100"

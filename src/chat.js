@@ -62,6 +62,12 @@ function toApiError(error) {
   return new ApiError(502, 'No se pudo contactar al servicio de IA.');
 }
 
+/**
+ * Errores pasajeros del lado de Google: el plan gratuito responde 503 cuando
+ * el modelo está saturado. Ante ellos se prueba el siguiente modelo gratuito.
+ */
+const isTransient = (error) => error instanceof GeminiApiError && [500, 502, 503, 504].includes(error.status);
+
 /** La respuesta de una herramienta tiene que ser un objeto JSON. */
 function functionResponse(call, result) {
   if (result.isError) return { error: result.content };
@@ -76,10 +82,12 @@ function createChatEngine({
   db,
   client,
   model = 'gemini-3.8-flash',
+  fallbackModels = [],
   maxIterations = 8,
   clock = () => Date.now(),
 }) {
   const conversations = new Map();
+  const models = [...new Set([model, ...fallbackModels])];
 
   function sweep() {
     const now = clock();
@@ -95,7 +103,7 @@ function createChatEngine({
       conversations.delete(conversations.keys().next().value);
     }
     const id = crypto.randomUUID();
-    conversations.set(id, { contents: [], notes: [], turns: 0, busy: false, updatedAt: clock() });
+    conversations.set(id, { contents: [], notes: [], turns: 0, busy: false, model: 0, updatedAt: clock() });
     return id;
   }
 
@@ -113,9 +121,25 @@ function createChatEngine({
     if (conversation) conversation.notes.push(text);
   }
 
-  function callModel(contents, signal) {
+  /**
+   * Llama al modelo de la conversación. Si Google responde que está saturado,
+   * pasa al siguiente modelo gratuito y la conversación se queda con él.
+   */
+  async function callModel(conversation, signal) {
+    for (;;) {
+      try {
+        return await requestModel(models[conversation.model], conversation.contents, signal);
+      } catch (error) {
+        if (!isTransient(error) || conversation.model >= models.length - 1) throw error;
+        console.warn(`[gemini] ${models[conversation.model]} respondió ${error.status}; se usa ${models[conversation.model + 1]}`);
+        conversation.model += 1;
+      }
+    }
+  }
+
+  function requestModel(name, contents, signal) {
     return client.models.generateContent({
-      model,
+      model: name,
       contents,
       config: {
         // El texto del sistema y las herramientas nunca cambian: Gemini puede
@@ -157,7 +181,7 @@ function createChatEngine({
       let finished = false;
 
       for (let iteration = 0; iteration < maxIterations && !finished; iteration += 1) {
-        const response = await callModel(conversation.contents, signal);
+        const response = await callModel(conversation, signal);
         usage.calls += 1;
         usage.input += response.usageMetadata?.promptTokenCount ?? 0;
         usage.cached += response.usageMetadata?.cachedContentTokenCount ?? 0;
@@ -216,7 +240,7 @@ function createChatEngine({
       }
 
       conversation.turns += 1;
-      emit('done', { usage });
+      emit('done', { usage, model: models[conversation.model] });
     } catch (error) {
       // Un turno a medias se descarta entero; las notas vuelven a la cola.
       conversation.contents.length = rollback;

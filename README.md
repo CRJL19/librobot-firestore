@@ -126,6 +126,7 @@ npm run eval   # 7 preguntas al modelo real; necesita GEMINI_API_KEY
 ## Plan gratuito y límites
 
 - **Modelo:** `gemini-3.8-flash`, configurable con `GEMINI_MODEL`. También tienen plan gratuito `gemini-3.6-flash` y `gemini-3.5-flash-lite`.
+- **Modelo saturado:** en horas punta el plan gratuito responde 503. La app pasa entonces al siguiente modelo de `GEMINI_FALLBACK_MODELS` (por defecto `gemini-3.6-flash,gemini-3.5-flash-lite`) y la conversación sigue con él.
 - **Cuota de Gemini:** el plan gratuito limita las peticiones por minuto y por día, por proyecto; los valores se ven en AI Studio. Al superarlos, el chat responde «se alcanzó el límite gratuito» en vez de fallar.
 - **Tope de la app:** `DAILY_MESSAGE_LIMIT` (100 por defecto) más 8 mensajes por minuto por IP, para que una sola persona no agote la cuota de todos.
 - **Datos:** en el plan gratuito, Google puede usar el contenido de las peticiones para mejorar sus productos. Esta demo solo maneja datos ficticios.

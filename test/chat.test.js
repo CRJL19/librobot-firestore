@@ -178,6 +178,32 @@ test('el límite gratuito de Gemini se informa, el turno se descarta y la conver
   assert.equal(client.calls.at(-1).contents.length, 1);
 });
 
+test('si el modelo está saturado (503) se pasa al siguiente modelo gratuito y se mantiene', async () => {
+  const client = fakeClient((params) => {
+    if (params.model === 'gemini-3.8-flash') throw new GeminiApiError({ message: 'UNAVAILABLE', status: 503 });
+    return text(`Respondo con ${params.model}.`);
+  });
+  const engine = createChatEngine({ db, client, fallbackModels: ['gemini-3.6-flash', 'gemini-3.5-flash-lite'] });
+  const id = engine.create();
+  const events = [];
+  const emit = (event, data) => events.push({ event, data });
+
+  await engine.send(id, 'Hola', emit);
+  await engine.send(id, 'Otra vez', emit);
+  assert.deepEqual(client.calls.map((c) => c.model), ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.6-flash']);
+  assert.equal(events.at(-1).data.model, 'gemini-3.6-flash');
+
+  // Si todos están saturados, el error llega al navegador y el turno se descarta.
+  const busy = fakeClient(() => {
+    throw new GeminiApiError({ message: 'UNAVAILABLE', status: 503 });
+  });
+  const tired = createChatEngine({ db, client: busy, fallbackModels: ['gemini-3.6-flash'] });
+  const other = tired.create();
+  await assert.rejects(tired.send(other, 'Hola', () => {}), { status: 502 });
+  assert.equal(busy.calls.length, 2);
+  assert.equal(tired.get(other).contents.length, 0);
+});
+
 test('una respuesta bloqueada se informa y no deja rastro en el historial', async (t) => {
   const client = fakeClient(() => ({ candidates: [{ finishReason: 'SAFETY' }] }));
   const app = await startApp(client);

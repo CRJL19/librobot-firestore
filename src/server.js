@@ -11,10 +11,15 @@ const aiReady = Boolean(apiKey);
 if (!aiReady) console.warn('[server] Falta GEMINI_API_KEY: el chat responderá que la IA no está configurada.');
 
 const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+// Si el modelo principal está saturado (503), se prueban estos, también gratuitos.
+const fallbackModels = (process.env.GEMINI_FALLBACK_MODELS ?? 'gemini-3.6-flash,gemini-3.5-flash-lite')
+  .split(',')
+  .map((name) => name.trim())
+  .filter(Boolean);
 const dailyLimit = Number(process.env.DAILY_MESSAGE_LIMIT) || 100;
 
 const client = new GoogleGenAI({ apiKey: apiKey || 'sin-configurar' });
-const engine = createChatEngine({ db, client, model });
+const engine = createChatEngine({ db, client, model, fallbackModels });
 const app = createApp({ db, engine, aiReady, model, dailyLimit });
 
 const port = Number(process.env.PORT) || 3000;

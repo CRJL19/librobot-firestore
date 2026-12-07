@@ -13,7 +13,7 @@ Proyecto de la actividad sobre **chatbots que consultan y manipulan bases de dat
 
 | Recurso | Enlace |
 |---|---|
-| Aplicación | `[PENDIENTE]` |
+| Aplicación | <https://librobot-firestore.onrender.com> (plan gratuito: la primera visita puede tardar ~1 minuto en despertar) |
 | Repositorio | <https://github.com/CRJL19/librobot-firestore> |
 | Video | `[PENDIENTE]` |
 

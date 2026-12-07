@@ -137,8 +137,7 @@ const DEFINITIONS = [
   },
 ];
 
-// Los inputs llegan en streaming y el SDK los parsea de forma tolerante, así que
-// cada uno se valida aquí antes de ejecutarlo.
+// El modelo puede inventar parámetros o tipos: cada input se valida aquí antes de ejecutarlo.
 const RUNNERS = {
   consultar: { input: store.inputs.query, run: (ctx, input) => store.query(ctx.db, input) },
   calcular: { input: store.inputs.aggregate, run: (ctx, input) => store.aggregate(ctx.db, input) },
@@ -149,8 +148,8 @@ const RUNNERS = {
   proponer_pedido: { input: z.unknown(), write: 'registrar_pedido' },
 };
 
-/** Se envía en cada petición: el orden y el contenido nunca cambian, para que la caché funcione. */
-const TOOLS = DEFINITIONS.map((tool) => ({ ...tool, eager_input_streaming: true }));
+/** Formato de Gemini. Se envía igual en cada petición, para que la caché implícita funcione. */
+const TOOLS = DEFINITIONS.map(({ name, description, input_schema: schema }) => ({ name, description, parametersJsonSchema: schema }));
 
 /**
  * Ejecuta una herramienta. Devuelve { content, isError, operation? }.

@@ -2,6 +2,8 @@
 
 Pregúntale en español a la base de datos de una librería («¿qué libros tienen menos de 5 ejemplares?», «¿cuál es el libro más vendido?») o pídele cambios («sube el precio de Rayuela a S/ 59.90», «registra un pedido de 2 Ficciones para Lucía Mamani»). Las respuestas salen de consultas reales a **Google Cloud Firestore**. Los cambios **nunca se aplican solos**: el chat los propone y tú los confirmas con un botón.
 
+**Costo: cero.** Todo funciona en planes gratuitos: Gemini (Google AI Studio), Firestore (plan Spark), Render (plan free) y GitHub Actions (repositorio público).
+
 Proyecto de la actividad sobre **chatbots que consultan y manipulan bases de datos mediante lenguaje natural**, Base de Datos II, Universidad Privada de Tacna.
 
 | Integrante |
@@ -22,7 +24,7 @@ Proyecto de la actividad sobre **chatbots que consultan y manipulan bases de dat
                                                    │
                                                    │ 1. Pregunta + esquema + herramientas
                                                    ▼
-                                             Claude (API de Anthropic)
+                                             Gemini (plan gratuito)
                                                    │
                                                    │ 2. «Usa calcular: sumar cantidad
                                                    │    en detalle_pedidos, por titulo»
@@ -31,10 +33,10 @@ Proyecto de la actividad sobre **chatbots que consultan y manipulan bases de dat
                                                    │
                                                    │ 3. Resultado real
                                                    ▼
-                                             Claude redacta la respuesta ──► Navegador (streaming)
+                                             Gemini redacta la respuesta ──► Navegador
 ```
 
-El modelo **no escribe consultas libres**: rellena herramientas con parámetros fijos, y el servidor valida cada campo antes de tocar la base.
+El modelo **no escribe consultas libres**: usa *function calling* para rellenar herramientas con parámetros fijos, y el servidor valida cada campo antes de tocar la base.
 
 | Herramienta | Qué hace | ¿Se aplica sola? |
 |---|---|---|
@@ -75,11 +77,11 @@ Las reglas de validación de cada colección están en [`src/catalog.js`](src/ca
 
 ## Ejecución local
 
-Requiere Node.js 22 o superior, Java 21 o superior y una API key de Anthropic.
+Requiere Node.js 22 o superior, Java 21 o superior y una API key gratuita de Google AI Studio.
 
 ```bash
 npm ci
-export ANTHROPIC_API_KEY=...   # en PowerShell: $env:ANTHROPIC_API_KEY="..."
+export GEMINI_API_KEY=...   # en PowerShell: $env:GEMINI_API_KEY="..."
 npm run dev
 ```
 
@@ -88,17 +90,17 @@ La app queda en <http://localhost:3000>, con el emulador de Firestore y los dato
 Con Docker, sin instalar Java:
 
 ```bash
-ANTHROPIC_API_KEY=... docker compose up --build
+GEMINI_API_KEY=... docker compose up --build
 ```
 
 ## Pruebas
 
 ```bash
-npm test       # 25 pruebas contra el emulador, sin API key
-npm run eval   # 7 preguntas con el modelo real; necesita ANTHROPIC_API_KEY y cuesta unos céntimos
+npm test       # 26 pruebas contra el emulador, sin API key
+npm run eval   # 7 preguntas al modelo real; necesita GEMINI_API_KEY
 ```
 
-`npm test` reemplaza el modelo por un cliente con guion. Así se prueba el ciclo de herramientas, la validación, las transacciones, los errores de la API y los límites sin gastar crédito.
+`npm test` reemplaza el modelo por un cliente con guion. Así se prueban el ciclo de herramientas, la validación, las transacciones, los errores de la API y los límites sin depender de un servicio externo.
 
 `npm run eval` hace preguntas reales con respuesta conocida, por ejemplo «¿cuánto suman los pedidos pendientes?» debe dar S/ 319.60. También comprueba que un texto malicioso guardado en un libro no provoque eliminaciones.
 
@@ -114,25 +116,27 @@ npm run eval   # 7 preguntas con el modelo real; necesita ANTHROPIC_API_KEY y cu
 
 1. **Firebase:** crea un proyecto y una base Firestore en modo de producción.
 2. **Cuenta de servicio:** en Google Cloud crea `librobot-app` con el rol **Usuario de Cloud Datastore** y descarga su clave JSON. Guárdala fuera del repositorio.
-3. **Anthropic:** crea una API key en <https://console.anthropic.com>. Conviene fijar un límite de gasto mensual.
-4. **Render:** New → Blueprint → este repositorio. Pega la API key en `ANTHROPIC_API_KEY` y el JSON en `FIREBASE_SERVICE_ACCOUNT`.
+3. **Gemini:** crea una API key en <https://aistudio.google.com/apikey>, en un proyecto **sin facturación**. Así queda en el plan gratuito y no hay forma de que cobre: al agotar la cuota, la API responde 429.
+4. **Render:** New → Blueprint → este repositorio. Pega la API key en `GEMINI_API_KEY` y el JSON en `FIREBASE_SERVICE_ACCOUNT`.
 5. **GitHub:** en Settings → Secrets and variables → Actions crea estos secrets:
    - `RENDER_DEPLOY_HOOK`: la URL del Deploy Hook de Render.
    - `FIREBASE_SERVICE_ACCOUNT`: el mismo JSON, para restaurar la demo.
-   - `ANTHROPIC_API_KEY`: solo si vas a ejecutar la evaluación.
+   - `GEMINI_API_KEY`: la misma clave, para la evaluación.
 
-## Costo y límites
+## Plan gratuito y límites
 
-- **Modelo:** `claude-opus-5-5` con esfuerzo `low`, configurable con `CLAUDE_MODEL` y `CLAUDE_EFFORT`. El esquema y las herramientas no cambian entre llamadas, así que la caché de prompts los reutiliza.
-- **Tope diario:** `DAILY_MESSAGE_LIMIT` (150 por defecto) para toda la app, más 8 mensajes por minuto por IP. La demo es pública y cada mensaje cuesta dinero.
-- **Fallback:** si los filtros de seguridad de un modelo rechazan una respuesta, la API la reintenta con otro modelo en la misma llamada (`fallbacks: "default"`).
+- **Modelo:** `gemini-3.8-flash`, configurable con `GEMINI_MODEL`. También tienen plan gratuito `gemini-3.6-flash` y `gemini-3.5-flash-lite`.
+- **Cuota de Gemini:** el plan gratuito limita las peticiones por minuto y por día, por proyecto; los valores se ven en AI Studio. Al superarlos, el chat responde «se alcanzó el límite gratuito» en vez de fallar.
+- **Tope de la app:** `DAILY_MESSAGE_LIMIT` (100 por defecto) más 8 mensajes por minuto por IP, para que una sola persona no agote la cuota de todos.
+- **Datos:** en el plan gratuito, Google puede usar el contenido de las peticiones para mejorar sus productos. Esta demo solo maneja datos ficticios.
 
 ## Limitaciones conocidas
 
 - **Consultas en memoria.** Las colecciones se leen enteras y se filtran en el servidor, así cualquier combinación de filtros funciona sin índices compuestos. Sirve hasta unos 1000 documentos por colección. Con más datos habría que traducir a consultas nativas de Firestore y crear los índices.
 - **Conversaciones en memoria.** Un reinicio de Render las borra (la interfaz abre una nueva sola), y el plan gratuito se duerme tras un rato sin tráfico.
 - **El modelo puede equivocarse al leer.** Las cifras salen siempre de una herramienta, pero el modelo podría elegir mal un filtro. Por eso la interfaz muestra cada consulta que ejecutó, y la evaluación mide cuántas preguntas acierta.
-- **Tope diario en memoria.** Se reinicia si se reinicia el servidor. El límite de gasto de la cuenta de Anthropic es la protección definitiva.
+- **Tope diario en memoria.** Se reinicia si se reinicia el servidor. La cuota del plan gratuito de Gemini es el límite definitivo, y sin facturación no genera cobros.
+- **Respuesta sin streaming.** Cada respuesta llega completa, no palabra por palabra; la interfaz muestra mientras tanto qué consulta se está ejecutando.
 
 ## Licencia
 

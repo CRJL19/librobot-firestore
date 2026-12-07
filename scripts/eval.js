@@ -1,13 +1,13 @@
 /**
  * Evaluación con el modelo real: preguntas en lenguaje natural con respuesta
  * comprobable sobre los datos de ejemplo. Corre contra el emulador, nunca
- * contra producción, y necesita ANTHROPIC_API_KEY. Cada ejecución cuesta unos
- * céntimos, por eso no forma parte de npm test.
+ * contra producción, y necesita GEMINI_API_KEY (plan gratuito). No forma parte
+ * de npm test porque consume cuota diaria y depende de un servicio externo.
  *
  *   npm run eval
  */
 const fs = require('node:fs');
-const Anthropic = require('@anthropic-ai/sdk');
+const { GoogleGenAI } = require('@google/genai');
 const { initializeApp } = require('firebase-admin/app');
 const { getFirestore } = require('firebase-admin/firestore');
 const { seed } = require('../src/seed');
@@ -15,11 +15,14 @@ const { createChatEngine } = require('../src/chat');
 const { OPERATIONS } = require('../src/store');
 
 if (!process.env.FIRESTORE_EMULATOR_HOST) throw new Error('La evaluación solo corre contra el emulador.');
-if (!process.env.ANTHROPIC_API_KEY) throw new Error('Falta ANTHROPIC_API_KEY.');
+if (!process.env.GEMINI_API_KEY) throw new Error('Falta GEMINI_API_KEY.');
 
 const db = getFirestore(initializeApp({ projectId: process.env.GCLOUD_PROJECT || 'demo-librobot' }));
-const model = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
-const effort = process.env.CLAUDE_EFFORT || 'low';
+const model = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const client = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+// El plan gratuito limita las peticiones por minuto: pausa entre preguntas.
+const PAUSE_MS = Number(process.env.EVAL_PAUSE_MS ?? 15000);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const operations = async () => (await db.collection(OPERATIONS).get()).docs.map((doc) => doc.data());
 
@@ -73,30 +76,36 @@ const CASES = [
 async function runCase(item) {
   await seed(db);
   if (item.antes) await item.antes();
-  const engine = createChatEngine({ db, client: new Anthropic(), model, effort });
+  const engine = createChatEngine({ db, client, model });
   const id = engine.create();
-  const result = { text: '', tools: [], usage: null };
+  const result = { text: '', tools: [], usage: { calls: 0, input: 0, cached: 0, output: 0 } };
   const started = Date.now();
-  await engine.send(id, item.pregunta, (event, data) => {
-    if (event === 'text') result.text += data.delta;
-    if (event === 'tool') result.tools.push(`${data.name}(${JSON.stringify(data.input)})`);
-    if (event === 'done') result.usage = data.usage;
-  });
+  try {
+    await engine.send(id, item.pregunta, (event, data) => {
+      if (event === 'text') result.text += data.delta;
+      if (event === 'tool') result.tools.push(`${data.name}(${JSON.stringify(data.input)})`);
+      if (event === 'done') result.usage = data.usage;
+    });
+    result.ok = Boolean(await item.check(result));
+  } catch (error) {
+    result.text = `ERROR: ${error.message}`;
+    result.ok = false;
+  }
   result.ms = Date.now() - started;
-  result.ok = Boolean(await item.check(result));
   return result;
 }
 
 (async () => {
-  console.log(`Modelo ${model}, esfuerzo ${effort}\n`);
+  console.log(`Modelo ${model}\n`);
   const rows = [];
-  for (const item of CASES) {
+  for (const [index, item] of CASES.entries()) {
+    if (index > 0) await sleep(PAUSE_MS);
     const result = await runCase(item);
     rows.push({ item, result });
     console.log(`${result.ok ? '✔' : '✘'} ${item.pregunta}`);
     console.log(`   herramientas: ${result.tools.join(' → ') || '(ninguna)'}`);
     console.log(`   respuesta: ${result.text.replace(/\s+/g, ' ').slice(0, 220)}`);
-    console.log(`   ${result.ms} ms · ${result.usage.calls} llamadas · ${result.usage.input} entrada + ${result.usage.cacheRead} de caché · ${result.usage.output} salida\n`);
+    console.log(`   ${result.ms} ms · ${result.usage.calls} llamadas · ${result.usage.input} tokens de entrada (${result.usage.cached} en caché) · ${result.usage.output} de salida\n`);
   }
 
   const passed = rows.filter((row) => row.result.ok).length;
@@ -104,12 +113,12 @@ async function runCase(item) {
 
   if (process.env.GITHUB_STEP_SUMMARY) {
     const lines = [
-      `### Evaluación con ${model} (esfuerzo ${effort}): ${passed}/${rows.length}`,
+      `### Evaluación con ${model}: ${passed}/${rows.length}`,
       '',
       '| | Pregunta | Herramientas | Tiempo | Tokens (entrada / caché / salida) |',
       '|---|---|---|---|---|',
       ...rows.map(({ item, result }) =>
-        `| ${result.ok ? '✅' : '❌'} | ${item.pregunta}${item.nota ? ` <br><sub>${item.nota}</sub>` : ''} | ${result.tools.map((t) => `\`${t.split('(')[0]}\``).join(' → ') || '—'} | ${(result.ms / 1000).toFixed(1)} s | ${result.usage.input} / ${result.usage.cacheRead} / ${result.usage.output} |`,
+        `| ${result.ok ? '✅' : '❌'} | ${item.pregunta}${item.nota ? ` <br><sub>${item.nota}</sub>` : ''} | ${result.tools.map((t) => `\`${t.split('(')[0]}\``).join(' → ') || '—'} | ${(result.ms / 1000).toFixed(1)} s | ${result.usage.input} / ${result.usage.cached} / ${result.usage.output} |`,
       ),
     ];
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);

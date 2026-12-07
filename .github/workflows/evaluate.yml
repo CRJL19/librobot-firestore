@@ -1,17 +1,17 @@
 # Evaluación con el modelo real contra el emulador (nunca contra producción).
-# Es manual porque cada ejecución gasta crédito de la API de Anthropic.
+# Es manual porque consume la cuota diaria gratuita de Gemini.
 #
-# Secret requerido: ANTHROPIC_API_KEY
+# Secret requerido: GEMINI_API_KEY
 name: Evaluación del chatbot
 
 on:
   workflow_dispatch:
     inputs:
-      effort:
-        description: Esfuerzo de razonamiento del modelo
+      model:
+        description: Modelo de Gemini (todos con plan gratuito)
         type: choice
-        options: [low, medium, high]
-        default: low
+        options: [gemini-3.8-flash, gemini-3.6-flash, gemini-3.5-flash-lite]
+        default: gemini-3.8-flash
 
 permissions:
   contents: read
@@ -22,13 +22,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      CLAUDE_EFFORT: ${{ inputs.effort }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ inputs.model }}
     steps:
       - name: Comprobar el secret
         run: |
-          if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::error::Falta el secret ANTHROPIC_API_KEY."
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Falta el secret GEMINI_API_KEY."
             exit 1
           fi
 

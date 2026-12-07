@@ -11,15 +11,14 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: CLAUDE_MODEL
-        value: claude-opus-5-5
-      - key: CLAUDE_EFFORT
-        value: low
-      # Tope de mensajes al día: cada uno cuesta dinero en la API de Anthropic.
+      # Modelo del plan gratuito de Gemini.
+      - key: GEMINI_MODEL
+        value: gemini-3.8-flash
+      # Tope de mensajes al día, para que nadie agote la cuota gratuita de todos.
       - key: DAILY_MESSAGE_LIMIT
-        value: "150"
+        value: "100"
       # sync: false -> Render las pide al crear el servicio y nunca viven en el repositorio.
-      - key: ANTHROPIC_API_KEY
+      - key: GEMINI_API_KEY
         sync: false
       - key: FIREBASE_SERVICE_ACCOUNT
         sync: false

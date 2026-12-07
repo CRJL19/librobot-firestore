@@ -1,5 +1,5 @@
 # Entorno local completo sin instalar Java: el emulador de Firestore y la app.
-#   ANTHROPIC_API_KEY=... docker compose up --build
+#   GEMINI_API_KEY=... docker compose up --build
 services:
   firestore:
     build:
@@ -19,7 +19,7 @@ services:
       FIRESTORE_EMULATOR_HOST: firestore:8080
       GCLOUD_PROJECT: demo-librobot
       # Se toma de tu terminal o de un archivo .env, que Git ignora.
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
     ports:
       - "3000:3000"
     depends_on:

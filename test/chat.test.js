@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const Anthropic = require('@anthropic-ai/sdk');
-const { testDb, fakeClient, text, toolUse } = require('./helpers');
+const { ApiError: GeminiApiError } = require('@google/genai');
+const { testDb, fakeClient, candidate, text, toolUse } = require('./helpers');
 const { seed } = require('../src/seed');
 const { createChatEngine } = require('../src/chat');
 const { createApp } = require('../src/app');
@@ -12,7 +12,7 @@ test.beforeEach(() => seed(db));
 /** Levanta la app en un puerto libre y devuelve helpers HTTP. */
 async function startApp(client, options = {}) {
   const engine = createChatEngine({ db, client, maxIterations: options.maxIterations ?? 8 });
-  const app = createApp({ db, engine, model: 'claude-opus-5-5', aiReady: options.aiReady ?? true, dailyLimit: options.dailyLimit ?? 100, limits: { chat: 100 } });
+  const app = createApp({ db, engine, model: 'gemini-3.8-flash', aiReady: options.aiReady ?? true, dailyLimit: options.dailyLimit ?? 100, limits: { chat: 100 } });
   const server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -34,13 +34,17 @@ async function startApp(client, options = {}) {
   return { engine, server, base, post, chat, conversation, close: () => new Promise((resolve) => server.close(resolve)) };
 }
 
+const lastParts = (params) => params.contents.at(-1).parts;
+
 test('el ciclo ejecuta la herramienta y devuelve el resultado al modelo', async (t) => {
   const client = fakeClient((params, n) => {
-    if (n === 1) return toolUse('calcular', { coleccion: 'libros', operacion: 'contar', filtros: [{ campo: 'genero', operador: '==', valor: 'poesía' }] }, 'toolu_1');
-    const last = params.messages.at(-1).content[0];
-    assert.equal(last.type, 'tool_result');
-    assert.equal(last.tool_use_id, 'toolu_1');
-    return text(`Hay ${JSON.parse(last.content).resultado} libros de poesía.`);
+    if (n === 1) return toolUse('calcular', { coleccion: 'libros', operacion: 'contar', filtros: [{ campo: 'genero', operador: '==', valor: 'poesía' }] }, 'call_1');
+    // El turno del modelo vuelve intacto, con su firma de razonamiento.
+    assert.equal(params.contents[1].parts[0].thoughtSignature, 'firma-de-prueba');
+    const { functionResponse } = lastParts(params)[0];
+    assert.equal(functionResponse.id, 'call_1');
+    assert.equal(functionResponse.name, 'calcular');
+    return text(`Hay ${functionResponse.response.output.resultado} libros de poesía.`);
   });
   const app = await startApp(client);
   t.after(app.close);
@@ -53,7 +57,7 @@ test('el ciclo ejecuta la herramienta y devuelve el resultado al modelo', async 
   assert.equal(reply.events.at(-1).data.usage.calls, 2);
 });
 
-test('cada petición usa el mismo prefijo, el modelo y el fallback por defecto', async (t) => {
+test('cada petición repite el mismo sistema y herramientas, y el historial solo crece', async (t) => {
   const client = fakeClient((params, n) => (n === 1 ? toolUse('consultar', { coleccion: 'clientes' }) : text('Listo.')));
   const app = await startApp(client);
   t.after(app.close);
@@ -63,19 +67,17 @@ test('cada petición usa el mismo prefijo, el modelo y el fallback por defecto',
   await app.chat(id, 'Gracias');
 
   const [first, ...rest] = client.calls;
-  assert.equal(first.model, 'claude-opus-5-5');
-  assert.equal(first.fallbacks, 'default');
-  assert.deepEqual(first.betas, ['server-side-fallback-2026-07-01']);
-  assert.deepEqual(first.cache_control, { type: 'ephemeral' });
+  assert.equal(first.model, 'gemini-3.8-flash');
+  assert.match(first.config.systemInstruction, /detalle_pedidos/);
+  assert.equal(first.config.tools[0].functionDeclarations.length, 7);
   for (const call of rest) {
-    // Herramientas y sistema idénticos: la caché de prompts depende de ello.
-    assert.deepEqual(call.tools, first.tools);
-    assert.deepEqual(call.system, first.system);
+    assert.deepEqual(call.config.tools, first.config.tools);
+    assert.equal(call.config.systemInstruction, first.config.systemInstruction);
   }
-  // El historial solo crece por el final.
-  const third = client.calls[2].messages;
-  assert.deepEqual(third.slice(0, client.calls[1].messages.length), client.calls[1].messages);
-  assert.equal(third.length, 5);
+  const second = client.calls[1].contents;
+  const third = client.calls[2].contents;
+  assert.deepEqual(third.slice(0, second.length), second);
+  assert.deepEqual(third.map((c) => c.role), ['user', 'model', 'user', 'model', 'user']);
 });
 
 test('una propuesta llega como operación y la confirmación se informa al modelo', async (t) => {
@@ -100,17 +102,16 @@ test('una propuesta llega como operación y la confirmación se informa al model
   assert.equal((await db.collection('libros').doc('libro-04').get()).get('precio'), 59.9);
 
   await app.chat(id, '¿Quedó?');
-  const firstBlock = client.calls[2].messages.at(-1).content[0];
-  assert.match(firstBlock.text, /^Actualización de la aplicación[\s\S]*confirmó la operación/);
-  assert.equal(client.calls[2].messages.at(-1).content[1].text, '¿Quedó?');
+  const parts = lastParts(client.calls[2]);
+  assert.match(parts[0].text, /^Actualización de la aplicación[\s\S]*confirmó la operación/);
+  assert.equal(parts[1].text, '¿Quedó?');
 });
 
 test('un input inválido vuelve al modelo como error para que se corrija', async (t) => {
   const client = fakeClient((params, n) => {
     if (n === 1) return toolUse('consultar', { coleccion: 'libros', limite: 500 });
-    const result = params.messages.at(-1).content[0];
-    assert.equal(result.is_error, true);
-    assert.match(result.content, /limite/);
+    const { response } = lastParts(params)[0].functionResponse;
+    assert.match(response.error, /limite/);
     return text('Corregido.');
   });
   const app = await startApp(client);
@@ -119,21 +120,47 @@ test('un input inválido vuelve al modelo como error para que se corrija', async
   assert.equal(reply.events.find((e) => e.event === 'tool_result').data.ok, false);
 });
 
-test('el ciclo se detiene tras el máximo de pasos', async (t) => {
-  const client = fakeClient(() => toolUse('consultar', { coleccion: 'libros' }));
-  const app = await startApp(client, { maxIterations: 3 });
+test('varias llamadas en un turno se responden juntas y en orden', async (t) => {
+  const client = fakeClient((params, n) => {
+    if (n === 1) {
+      return candidate([
+        { functionCall: { name: 'obtener_documento', args: { coleccion: 'libros', id: 'libro-01' } } },
+        { functionCall: { name: 'obtener_documento', args: { coleccion: 'libros', id: 'libro-02' } } },
+      ]);
+    }
+    const parts = lastParts(params);
+    assert.deepEqual(parts.map((p) => p.functionResponse.response.output.titulo), ['Cien años de soledad', 'La ciudad y los perros']);
+    return text('Ok.');
+  });
+  const app = await startApp(client);
   t.after(app.close);
-  const reply = await app.chat(await app.conversation(), 'Algo eterno');
-  assert.equal(client.calls.length, 3);
-  assert.match(reply.text, /demasiados pasos/);
+  await app.chat(await app.conversation(), 'Compara dos libros');
+  assert.equal(client.calls.length, 2);
 });
 
-test('un error de la API descarta el turno y la conversación sigue', async (t) => {
+test('el ciclo se detiene tras el máximo de pasos y el turno siguiente mantiene la alternancia', async (t) => {
+  let loop = true;
+  const client = fakeClient(() => (loop ? toolUse('consultar', { coleccion: 'libros' }) : text('Vale.')));
+  const app = await startApp(client, { maxIterations: 3 });
+  t.after(app.close);
+  const id = await app.conversation();
+  const reply = await app.chat(id, 'Algo eterno');
+  assert.equal(client.calls.length, 3);
+  assert.match(reply.text, /demasiados pasos/);
+
+  loop = false;
+  await app.chat(id, 'Mejor solo cuántos hay');
+  const roles = client.calls.at(-1).contents.map((c) => c.role);
+  for (let i = 1; i < roles.length; i += 1) assert.notEqual(roles[i], roles[i - 1]);
+  assert.equal(lastParts(client.calls.at(-1)).at(-1).text, 'Mejor solo cuántos hay');
+});
+
+test('el límite gratuito de Gemini se informa, el turno se descarta y la conversación sigue', async (t) => {
   let fail = true;
   const client = fakeClient(() => {
     if (fail) {
       fail = false;
-      throw new Anthropic.RateLimitError(429, { type: 'error', error: { type: 'rate_limit_error', message: 'x' } }, 'x', new Headers());
+      throw new GeminiApiError({ message: 'RESOURCE_EXHAUSTED', status: 429 });
     }
     return text('Ahora sí.');
   });
@@ -143,20 +170,22 @@ test('un error de la API descarta el turno y la conversación sigue', async (t) 
 
   const failed = await app.chat(id, 'Hola');
   assert.equal(failed.events.at(-1).event, 'error');
-  assert.match(failed.events.at(-1).data.error, /saturado/);
-  assert.equal(app.engine.get(id).messages.length, 0);
+  assert.match(failed.events.at(-1).data.error, /límite gratuito/);
+  assert.equal(app.engine.get(id).contents.length, 0);
 
   const ok = await app.chat(id, 'Hola otra vez');
   assert.equal(ok.text, 'Ahora sí.');
-  assert.equal(client.calls.at(-1).messages.length, 1);
+  assert.equal(client.calls.at(-1).contents.length, 1);
 });
 
-test('un rechazo de seguridad se informa sin ejecutar herramientas', async (t) => {
-  const client = fakeClient(() => ({ stop_reason: 'refusal', content: [] }));
+test('una respuesta bloqueada se informa y no deja rastro en el historial', async (t) => {
+  const client = fakeClient(() => ({ candidates: [{ finishReason: 'SAFETY' }] }));
   const app = await startApp(client);
   t.after(app.close);
-  const reply = await app.chat(await app.conversation(), '...');
+  const id = await app.conversation();
+  const reply = await app.chat(id, '...');
   assert.match(reply.text, /No puedo ayudar/);
+  assert.equal(app.engine.get(id).contents.length, 0);
 });
 
 test('la API valida la petición antes de llamar al modelo', async (t) => {

@@ -7,9 +7,9 @@ const store = require('./store');
 const { ApiError } = store;
 
 /**
- * Tope de mensajes al día para toda la app. Cada mensaje cuesta dinero en la
- * API de Anthropic y la demo es pública: sin tope, cualquiera podría agotar el
- * crédito. Vive en memoria, así que un reinicio lo pone a cero.
+ * Tope de mensajes al día para toda la app. El plan gratuito de Gemini tiene una
+ * cuota diaria por proyecto y la demo es pública: sin tope, una sola persona
+ * podría agotarla para todos. Vive en memoria, así que un reinicio lo pone a cero.
  */
 function createDailyBudget(limit, clock = () => Date.now()) {
   let day = null;
@@ -35,7 +35,7 @@ function createDailyBudget(limit, clock = () => Date.now()) {
   };
 }
 
-function createApp({ db, engine, aiReady = true, model, dailyLimit = 150, limits = {}, clock }) {
+function createApp({ db, engine, aiReady = true, model, dailyLimit = 100, limits = {}, clock }) {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');

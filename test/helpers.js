@@ -8,44 +8,27 @@ function testDb() {
 }
 
 /**
- * Sustituye al SDK de Anthropic. `script(params, n)` devuelve el mensaje que
- * «respondería» el modelo en la llamada n. Guarda una copia de cada petición.
+ * Sustituye al SDK de Gemini. `script(params, n)` devuelve la respuesta que
+ * «daría» el modelo en la llamada n. Guarda una copia de cada petición.
  */
 function fakeClient(script) {
   const calls = [];
   return {
     calls,
-    beta: {
-      messages: {
-        stream(params) {
-          calls.push(structuredClone(params));
-          const handlers = {};
-          return {
-            on(event, handler) {
-              handlers[event] = handler;
-              return this;
-            },
-            async finalMessage() {
-              const message = await script(params, calls.length);
-              const full = {
-                stop_reason: 'end_turn',
-                usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 0 },
-                ...message,
-              };
-              for (const block of full.content) if (block.type === 'text') handlers.text?.(block.text, block.text);
-              return full;
-            },
-          };
-        },
+    models: {
+      async generateContent(params) {
+        const { abortSignal, ...config } = params.config;
+        calls.push(structuredClone({ ...params, config }));
+        const response = await script(params, calls.length);
+        return { usageMetadata: { promptTokenCount: 100, candidatesTokenCount: 20 }, ...response };
       },
     },
   };
 }
 
-const text = (value) => ({ content: [{ type: 'text', text: value }] });
-const toolUse = (name, input, id = `toolu_${name}_${Math.random().toString(36).slice(2, 8)}`) => ({
-  stop_reason: 'tool_use',
-  content: [{ type: 'tool_use', id, name, input }],
-});
+const candidate = (parts, finishReason = 'STOP') => ({ candidates: [{ content: { role: 'model', parts }, finishReason }] });
+const text = (value) => candidate([{ text: value }]);
+const toolUse = (name, args, id) =>
+  candidate([{ functionCall: { ...(id && { id }), name, args }, thoughtSignature: 'firma-de-prueba' }]);
 
-module.exports = { testDb, fakeClient, text, toolUse };
+module.exports = { testDb, fakeClient, candidate, text, toolUse };

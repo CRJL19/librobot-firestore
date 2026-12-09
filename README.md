@@ -13,9 +13,11 @@ Proyecto de la actividad sobre **chatbots que consultan y manipulan bases de dat
 
 | Recurso | Enlace |
 |---|---|
-| Aplicación | <https://librobot-firestore.onrender.com> (plan gratuito: la primera visita puede tardar ~1 minuto en despertar) |
+| Aplicación | <https://librobot-firestore.onrender.com> |
 | Repositorio | <https://github.com/CRJL19/librobot-firestore> |
-| Video | `[PENDIENTE]` |
+| Video | <https://youtu.be/W6EJ1qIUl68> |
+| Artículo Jimenez | <https://dev.to/crjl11/un-chatbot-que-consulta-y-modifica-firestore-en-lenguaje-natural-gemini-function-calling-y-2beb> |
+| Artículo Cutipa | <> |
 
 ## Cómo funciona
 
